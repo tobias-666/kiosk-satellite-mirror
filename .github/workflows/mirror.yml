@@ -1,0 +1,39 @@
+name: Mirror Kiosk Satellite release
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 1 * *'
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Mirror latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/jxlarrea/kiosk-satellite/releases?per_page=30" \
+            -o releases.json
+          TAG=$(grep -m1 '"tag_name"' releases.json | sed 's/.*: "\(.*\)".*/\1/')
+          echo "Latest release: $TAG"
+          rm -f kiosk-satellite-*.apk
+          for FILE in "kiosk-satellite-$TAG.apk" \
+                      "kiosk-satellite-$TAG.arm64-v8a.apk" \
+                      "kiosk-satellite-$TAG.armeabi-v7a.apk"; do
+            curl -fsSLO "https://github.com/jxlarrea/kiosk-satellite/releases/download/$TAG/$FILE" \
+              || echo "Could not fetch $FILE, skipping"
+          done
+          ls -lh
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Mirror $TAG"
+          git push
