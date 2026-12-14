@@ -12,8 +12,6 @@ jobs:
   mirror:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
       - name: Mirror latest release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -23,8 +21,13 @@ jobs:
             "https://api.github.com/repos/jxlarrea/kiosk-satellite/releases?per_page=30" \
             -o releases.json
           TAG=$(grep -m1 '"tag_name"' releases.json | sed 's/.*: "\(.*\)".*/\1/')
-          echo "Latest release: $TAG"
-          rm -f kiosk-satellite-*.apk
+          echo "Latest upstream release: $TAG"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Already mirrored $TAG, nothing to do"
+            exit 0
+          fi
+
           for FILE in "kiosk-satellite-$TAG.apk" \
                       "kiosk-satellite-$TAG.arm64-v8a.apk" \
                       "kiosk-satellite-$TAG.armeabi-v7a.apk"; do
@@ -32,8 +35,8 @@ jobs:
               || echo "Could not fetch $FILE, skipping"
           done
           ls -lh
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git diff --cached --quiet || git commit -m "Mirror $TAG"
-          git push
+
+          gh release create "$TAG" releases.json kiosk-satellite-*.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" \
+            --notes "Mirror of Kiosk Satellite $TAG"
